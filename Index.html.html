@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code-Rose</title>
+<meta name="claude:search" content="Eine animierte Rose aus tausenden leuchtenden Partikeln und Code-Zeichen, die auf schwarzem Sternenhimmel erblüht. Nach dem Erblühen wird über der Rose langsam eine handschriftliche Widmung eingeblendet. Man kann die Rose neu erblühen lassen und die Anzahl der Partikel einstellen. Generative Kunst im Stil eines Partikelsystems, ähnlich viralen Python-Animationen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@500&family=Dancing+Script:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#050307;--ink:#f6e9f0;--muted:#a88b9b;--acc:#ff3d7f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+header{position:fixed;top:0;left:0;right:0;padding:18px 20px;pointer-events:none}
+h1{margin:0;font-size:clamp(26px,6vw,40px);line-height:1.05;font-weight:500}
+header p{margin:4px 0 0;color:var(--muted);font:13px/1.4 "JetBrains Mono",monospace}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;background:linear-gradient(transparent,rgba(5,3,7,.9) 40%)}
+button{font:500 16px Outfit,sans-serif;min-height:44px;padding:0 22px;border-radius:22px;border:0;background:var(--acc);color:#fff;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:3px}
+label{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:14px;min-height:44px}
+input[type=range]{width:140px;accent-color:var(--acc)}
+#n{color:var(--ink);font-family:"JetBrains Mono",monospace;width:4.5em}
+#sig{position:fixed;left:0;right:0;top:calc(112px + env(safe-area-inset-top));margin:0;text-align:center;font:600 clamp(28px,7vw,46px)/1.1 "Dancing Script",cursive;color:#ffd1e3;text-shadow:0 0 18px rgba(255,61,127,.7);opacity:0;pointer-events:none;padding:0 16px}
+</style>
+<canvas id="cv" aria-label="Animierte Partikel-Rose"></canvas>
+<header>
+<h1>Code-Rose</h1>
+<p>rose.bloom()  // tippe auf die Rose</p>
+</header>
+<p id="sig">Schönes Wochenende Ajna<br><span style="font-size:.8em">vom König d. Piraten</span></p>
+<div class="bar">
+<button id="again" type="button">Neu erblühen</button>
+<label for="count">Partikel <input id="count" type="range" min="800" max="6000" step="200" value="3000"><span id="n">3000</span></label>
+</div>
+<script>
+{
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const GLYPHS='01{}();=<>/*+bloomrosedefselfnp.πθ'.split('');
+const WORDS=['bloom()','petal','stem','leaf','np.pi','grow()','θ','return'];
+let W,H,dpr,P=[],stars=[],t0=0,cx,cy,R;
+
+function resize(){
+  dpr=Math.min(devicePixelRatio||1,2);
+  W=innerWidth;H=innerHeight;
+  cv.width=W*dpr;cv.height=H*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  R=Math.min(W*0.32,H*0.2);
+  cx=W/2;cy=H*0.43;
+  build(+document.getElementById('count').value);
+}
+
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+function petalPoint(len,width){
+  const s=Math.pow(Math.random(),0.8);
+  const edge=Math.random()<0.6;
+  const w=(edge?1:Math.random())*(Math.random()<0.5?-1:1);
+  return [len*s, w*width*Math.sin(Math.PI*Math.min(s*1.05,1))];
+}
+
+function headTarget(){
+  const layers=[[0.28,5,0],[0.48,6,1],[0.7,7,2],[0.9,8,3],[1.08,9,4]];
+  const L=layers[Math.floor(Math.pow(Math.random(),0.7)*layers.length)];
+  const [scale,n,i]=L;
+  const j=Math.floor(Math.random()*n);
+  const a=j*2*Math.PI/n+i*0.55+rnd(-0.08,0.08);
+  const [px,py]=petalPoint(R*scale,R*scale*0.42);
+  let x=px*Math.cos(a)-py*Math.sin(a);
+  let y=px*Math.sin(a)+py*Math.cos(a);
+  y=y*0.62-i*R*0.05+(scale*R*0.18);
+  const light=1-i/5;
+  const hue=rnd(330,355)-i*4;
+  const col=`hsl(${hue},${70+light*25}%,${38+light*45}%)`;
+  return {x:cx+x,y:cy+y,col,kind:0,z:i};
+}
+
+function stemCurve(t){
+  const x0=cx,y0=cy+R*0.55,x1=cx-R*0.25,y1=cy+R*1.6,x2=cx+R*0.05,y2=Math.min(H*0.8,cy+R*2.9);
+  const u=1-t;
+  return [u*u*x0+2*u*t*x1+t*t*x2,u*u*y0+2*u*t*y1+t*t*y2];
+}
+
+function stemTarget(){
+  const t=Math.random();
+  const [x,y]=stemCurve(t);
+  return {x:x+rnd(-3,3),y,col:`hsl(${rnd(125,150)},70%,${rnd(35,55)}%)`,kind:1,z:5};
+}
+
+function leafTarget(){
+  const left=Math.random()<0.5;
+  const [bx,by]=stemCurve(left?0.42:0.62);
+  const a=left?Math.PI+0.45:-0.45;
+  const [px,py]=petalPoint(R*0.75,R*0.22);
+  const x=px*Math.cos(a)-py*Math.sin(a),y=px*Math.sin(a)+py*Math.cos(a);
+  return {x:bx+x,y:by+y,col:`hsl(${rnd(120,150)},75%,${rnd(40,62)}%)`,kind:2,z:5};
+}
+
+function build(N){
+  P=[];
+  for(let k=0;k<N;k++){
+    const r=Math.random();
+    const tg=r<0.72?headTarget():r<0.84?stemTarget():leafTarget();
+    const order=tg.kind===1?0:tg.kind===2?0.6:0.9+tg.z*0.25;
+    P.push({...tg,
+      sx:rnd(0,W),sy:rnd(0,H),
+      delay:reduce?0:order+rnd(0,1.2),
+      dur:rnd(1.5,2.8),
+      amp:rnd(0.6,2.6),ph:rnd(0,6.28),
+      g:Math.random()<0.35?GLYPHS[Math.floor(Math.random()*GLYPHS.length)]:null,
+      size:rnd(0.8,2.2)});
+  }
+  for(let k=0;k<10;k++){
+    const p=P[Math.floor(Math.random()*P.length)];
+    if(p&&p.kind===0)p.g=WORDS[k%WORDS.length];
+  }
+  stars=Array.from({length:120},()=>({x:rnd(0,W),y:rnd(0,H),s:rnd(0.5,1.6),ph:rnd(0,6.28)}));
+  t0=performance.now();
+  ctx.fillStyle='#050307';ctx.fillRect(0,0,W,H);
+}
+
+const ease=x=>1-Math.pow(1-x,3);
+
+function frame(now){
+  const t=(now-t0)/1000;
+  ctx.globalCompositeOperation='source-over';
+  ctx.fillStyle=reduce?'#050307':'rgba(5,3,7,0.28)';
+  ctx.fillRect(0,0,W,H);
+  for(const s of stars){
+    ctx.globalAlpha=0.35+0.35*Math.sin(t*1.5+s.ph);
+    ctx.fillStyle='#fff';ctx.fillRect(s.x,s.y,s.s,s.s);
+  }
+  ctx.globalAlpha=1;
+  ctx.globalCompositeOperation='lighter';
+  ctx.font='9px "JetBrains Mono",monospace';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const p of P){
+    let k=(t-p.delay)/p.dur;
+    if(k<=0)continue;
+    k=Math.min(k,1);
+    const e=ease(k);
+    const swirl=(1-e)*2.2;
+    const mx=p.sx+(p.x-p.sx)*e, my=p.sy+(p.y-p.sy)*e;
+    const ang=swirl*(p.ph-3);
+    const dx=mx-cx,dy=my-cy;
+    let x=cx+dx*Math.cos(ang)-dy*Math.sin(ang);
+    let y=cy+dx*Math.sin(ang)+dy*Math.cos(ang);
+    x+=Math.sin(t*1.3+p.ph)*p.amp*e;
+    y+=Math.cos(t*1.1+p.ph)*p.amp*e*0.7;
+    ctx.globalAlpha=0.25+0.6*e;
+    ctx.fillStyle=p.col;
+    if(p.g){
+      if(p.g.length>2){ctx.globalAlpha=0.55*e;ctx.font='11px "JetBrains Mono",monospace';ctx.fillText(p.g,x,y);ctx.font='9px "JetBrains Mono",monospace';}
+      else ctx.fillText(p.g,x,y);
+    }else ctx.fillRect(x,y,p.size,p.size);
+  }
+  ctx.globalAlpha=1;
+  const so=reduce?1:Math.max(0,Math.min(1,(t-5)/2.5));
+  sig.style.opacity=so;
+  sig.style.transform=`translateY(${(1-so)*12}px)`;
+  requestAnimationFrame(frame);
+}
+
+const sig=document.getElementById('sig');
+const range=document.getElementById('count'),label=document.getElementById('n');
+range.addEventListener('input',()=>{label.textContent=range.value;});
+range.addEventListener('change',()=>build(+range.value));
+document.getElementById('again').addEventListener('click',()=>build(+range.value));
+cv.addEventListener('click',()=>build(+range.value));
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(resize,150);});
+resize();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
